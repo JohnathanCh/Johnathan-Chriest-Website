@@ -1,7 +1,7 @@
 import {icon} from './icons.js?v=22';
 import {Euler,Quaternion,Vector3} from 'three';
 import {MOTION} from './motion-config.js?v=25';
-export const MOBILE_QUERY='(max-width:700px), (pointer:coarse) and (max-width:1100px)';
+import {isMobileDevice} from './mobile-ui.js?v=29';
 const D=Math.PI/180,clamp=(v,n)=>Math.max(-n,Math.min(n,v));
 // Device Z-X-Y rotations mapped to a camera looking through the phone's back.
 export function orientationQuaternion(event,screenDegrees=0){
@@ -15,18 +15,17 @@ export function relativeLook(reference,current){
  return {yaw:Math.atan2(-forward.x,-forward.z)/D,pitch:Math.atan2(forward.y,Math.hypot(forward.x,forward.z))/D};
 }
 export function initTilt({getRoom,isExploring=()=>true,isReduced=()=>false,onStatus=()=>{},onNavigate=()=>{},onModeChange=()=>{}}){
- const media=matchMedia(MOBILE_QUERY),controls=document.createElement('div');controls.className='tilt-controls';
+ const controls=document.createElement('div');controls.className='tilt-controls';
  controls.innerHTML=`<button type="button" id="tilt-enable" aria-pressed="false">Enable motion</button><button type="button" id="tilt-recenter">Recenter view</button><button type="button" id="tilt-use-arrows" aria-pressed="true">Use arrows</button><div class="tilt-directions"><button type="button" id="look-left">${icon('left')} Look left</button><button type="button" id="look-right">Look right ${icon('right')}</button><button type="button" id="look-up">${icon('up')} Look up</button><button type="button" id="look-down">Look down ${icon('down')}</button></div><p id="tilt-status" role="status"></p><a id="motion-setup-link" href="./motion-setup.html" hidden>Set up phone motion ${icon('external')}</a>`;
  document.getElementById('room-nav').append(controls);
  const button=controls.querySelector('#tilt-enable'),status=controls.querySelector('#tilt-status');
  let enabled=false,pending=false,disposed=false,received=false,reference=null,filtered=null,lastRaw=null,lastTime=0,lastAngle=null,revision=null,needsRebase=true,base={yaw:0,pitch:0},timer,permissionTimer,requestId=0,reason='';
- const isPhone=()=>media.matches&&(matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0);
  const angle=()=>Number(screen.orientation?.angle??window.orientation??0)||0;
- const blocked=()=>document.hidden||!isPhone()||!isExploring()||isReduced()||Boolean(document.querySelector('dialog[open]'))||document.body.dataset.mobileMenu==='open'||getRoom()?.snapshot().dragging;
+ const blocked=()=>document.hidden||!isMobileDevice||!isExploring()||isReduced()||Boolean(document.querySelector('dialog.panel[open]'))||document.body.dataset.mobileMenu==='open'||getRoom()?.snapshot().dragging;
  function say(message){reason=message;if(status.textContent!==message){status.textContent=message;onStatus(message);}}
  function refresh(){
   if(blocked())needsRebase=true;
-  controls.hidden=!isPhone();controls.querySelector('#motion-setup-link').hidden=isSecureContext;button.disabled=pending||isReduced()||!getRoom();controls.querySelector('#tilt-use-arrows').setAttribute('aria-pressed',String(!enabled));
+  controls.hidden=!isMobileDevice;controls.querySelector('#motion-setup-link').hidden=isSecureContext;button.disabled=pending||isReduced()||!getRoom();controls.querySelector('#tilt-use-arrows').setAttribute('aria-pressed',String(!enabled));
   button.textContent=pending?'Requesting motion…':enabled?'Disable motion':'Enable motion';button.setAttribute('aria-pressed',String(enabled));
   if(isReduced())say('Motion is paused with reduced motion. Drag the room or use the arrows.');
   else if(!isSecureContext)say('Motion needs trusted HTTPS. Swipe to look around, or use the arrows.');
@@ -59,7 +58,7 @@ export function initTilt({getRoom,isExploring=()=>true,isReduced=()=>false,onSta
   say('Turn or tilt your phone to look around. You can also swipe.');
  }
  async function enable(){
-  if(disposed||!isPhone())return false;
+  if(disposed||!isMobileDevice)return false;
   if(enabled){stop();return false;}if(pending||isReduced())return false;
   if(!isSecureContext){say('Use the trusted HTTPS preview for motion. Drag viewing works on this address.');return false;}
   const Orientation=window.DeviceOrientationEvent;if(!Orientation){say('Motion sensors are unavailable. Drag to look around.');return false;}
@@ -78,10 +77,9 @@ export function initTilt({getRoom,isExploring=()=>true,isReduced=()=>false,onSta
  function rebase(){needsRebase=true;lastTime=0;lastAngle=null;getRoom()?.holdView();}
  function recenter(){reference=null;filtered=null;needsRebase=true;getRoom()?.reset(isReduced());say(enabled?'View centered. Hold this angle as your forward view.':'View centered.');onNavigate();}
  function nudge(y,p){const room=getRoom();if(!room)return;const view=room.snapshot();room.setMobileLook(view.targetYaw/D+y,(view.targetPitch-view.neutralPitch)/D+p,{immediate:isReduced()});needsRebase=true;onNavigate();}
- const changed=()=>{if(!media.matches)stop();refresh();};
  const pageHide=()=>{rebase();clearTimeout(timer);},pageShow=()=>{rebase();if(enabled&&!received)armTimeout();};
  button.addEventListener('click',enable);controls.querySelector('#tilt-use-arrows').addEventListener('click',()=>{stop();onNavigate();});controls.querySelector('#tilt-recenter').addEventListener('click',recenter);
  for(const [id,y,p] of [['look-left',12,0],['look-right',-12,0],['look-up',0,10],['look-down',0,-10]])controls.querySelector('#'+id).addEventListener('click',()=>nudge(y,p));
- document.addEventListener('visibilitychange',rebase);addEventListener('orientationchange',rebase);screen.orientation?.addEventListener('change',rebase);addEventListener('pagehide',pageHide);addEventListener('pageshow',pageShow);media.addEventListener('change',changed);refresh();
- return {enable,disable:stop,recenter,nudge,refresh,snapshot:()=>({enabled,pending,received,neutral:reference?.toArray()||null,screenAngle:angle(),status:status.textContent}),dispose(){disposed=true;stop();document.removeEventListener('visibilitychange',rebase);removeEventListener('orientationchange',rebase);screen.orientation?.removeEventListener('change',rebase);removeEventListener('pagehide',pageHide);removeEventListener('pageshow',pageShow);media.removeEventListener('change',changed);controls.remove();}};
+ document.addEventListener('visibilitychange',rebase);addEventListener('orientationchange',rebase);screen.orientation?.addEventListener('change',rebase);addEventListener('pagehide',pageHide);addEventListener('pageshow',pageShow);refresh();
+ return {enable,disable:stop,recenter,nudge,refresh,snapshot:()=>({enabled,pending,received,neutral:reference?.toArray()||null,screenAngle:angle(),status:status.textContent}),dispose(){disposed=true;stop();document.removeEventListener('visibilitychange',rebase);removeEventListener('orientationchange',rebase);screen.orientation?.removeEventListener('change',rebase);removeEventListener('pagehide',pageHide);removeEventListener('pageshow',pageShow);controls.remove();}};
 }

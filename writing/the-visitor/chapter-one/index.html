@@ -16,13 +16,13 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='20' fill='%23142b27'/%3E%3Ctext x='23' y='56' font-family='serif' font-size='52' fill='%23eeeee4'%3EV%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="./focus-reveal.css?v=6">
-  <link rel="stylesheet" href="./music-player.css?v=13">
-  <link rel="stylesheet" href="./mobile-ui.css?v=6">
+  <link rel="stylesheet" href="./focus-reveal.css?v=29">
+  <link rel="stylesheet" href="./music-player.css?v=29">
+  <link rel="stylesheet" href="./mobile-ui.css?v=29">
   <link rel="stylesheet" href="./opening-film.css?v=9">
-  <link rel="stylesheet" href="./motion.css?v=26">
-  <link rel="stylesheet" href="./experience.css?v=26">
-  <link rel="stylesheet" href="./controls.css?v=26">
+  <link rel="stylesheet" href="./motion.css?v=29">
+  <link rel="stylesheet" href="./experience.css?v=29">
+  <link rel="stylesheet" href="./controls.css?v=29">
   <style>html,body{background:#000}#startup-black{position:fixed;inset:0;z-index:100;background:#000;color:#dedfd5;display:grid;place-items:center;font:13px system-ui}#startup-black[hidden]{display:none}#startup-black span{opacity:0;animation:loading-label 1s 1.5s forwards}@keyframes loading-label{to{opacity:.7}}#eyelids div{height:calc(50% + 2px)!important;filter:none!important;border-radius:0!important;backface-visibility:hidden;will-change:transform}#eyelids div:first-child{top:-1px}#eyelids div:last-child{bottom:-1px}</style>
   <script>setTimeout(function(){var e=document.getElementById("startup-black");if(e)e.hidden=true;},35000);</script>
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
@@ -38,7 +38,7 @@
     controls.style.cssText='position:fixed;z-index:30;right:20px;bottom:20px;max-width:calc(100vw - 40px);padding:15px 18px;border-radius:20px;background:#142b27ed;color:#f2f1e7;font:14px/1.6 system-ui';
     controls.innerHTML='<a href="./assets/chapter-one.pdf?v=e7184550784a" target="_blank" rel="noopener" style="color:inherit;margin-right:18px">Read chapter</a><button type="button" style="background:transparent;color:inherit;text-decoration:underline;padding:8px">Retry room</button><details><summary style="cursor:pointer;padding:8px 0">Listen</summary><div class="startup-audio"><audio preload="none" src="./assets/chapter-one-master-2.wav"></audio><button type="button" class="fallback-play">Play music</button><input type="range" min="0" max="1" step="0.1" value="0" disabled aria-label="Music position"></div></details>';
     controls.querySelector('button').onclick=function(){location.reload();};document.body.appendChild(controls);var audio=controls.querySelector('audio'),play=controls.querySelector('.fallback-play'),seek=controls.querySelector('input');play.onclick=function(){if(audio.paused){audio.play().catch(function(){play.textContent='Retry music';});}else audio.pause();};audio.onplay=function(){play.textContent='Pause music';};audio.onpause=function(){play.textContent='Play music';};audio.onloadedmetadata=function(){seek.max=audio.duration;seek.disabled=false;};audio.ontimeupdate=function(){seek.value=audio.currentTime;};seek.oninput=function(){audio.currentTime=Number(seek.value);};
-    var enter=function(){byId('arrival').hidden=true;byId('poster').hidden=false;byId('canvas-host').hidden=true;byId('markers').hidden=true;byId('eyelids').style.opacity=0;byId('opening-film-layer').hidden=true;byId('room-header').hidden=false;byId('room-nav').hidden=true;byId('music-player').hidden=true;byId('skip-intro').hidden=true;byId('clear-view').hidden=true;byId('orientation-hint').hidden=true;byId('fallback-note').hidden=true;document.body.dataset.phase='exploring';controls.hidden=false;};
+    var enter=function(){byId('arrival').hidden=true;byId('poster').hidden=false;byId('canvas-host').hidden=true;byId('markers').hidden=true;byId('eyelids').style.opacity=0;byId('opening-film-layer').hidden=true;byId('room-header').hidden=false;byId('room-nav').hidden=true;byId('music-player').hidden=true;byId('skip-intro').hidden=true;byId('fallback-note').hidden=true;document.body.dataset.phase='exploring';controls.hidden=false;};
     byId('load-detail').textContent='Simple view ready';byId('load-error').hidden=false;byId('room-error-detail').textContent='startup: The browser did not finish loading the full room in time. Reading and listening remain available.';
     byId('awaken').disabled=false;byId('awaken').firstElementChild.textContent='Enter the room';byId('awaken').onclick=enter;byId('use-fallback').onclick=enter;byId('retry').onclick=function(){location.reload();};byId('reload-preview').onclick=function(){location.reload();};
   },35000);
@@ -94,8 +94,15 @@
   </section>
 
   <button id="skip-intro" class="quiet-pill" hidden>Skip introduction <span aria-hidden="true"><svg class="ui-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></button>
-  <p id="orientation-hint" hidden>Let your eyes adjust…</p>
-  <button id="clear-view" hidden>Clear view <span aria-hidden="true"><svg class="ui-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 18 18 6M7 6h11v11"/></svg></span></button>
+  <dialog id="movement-guide" aria-labelledby="movement-title" aria-describedby="movement-copy">
+    <h2 id="movement-title">Look around the room</h2>
+    <p id="movement-copy"></p>
+    <form method="dialog">
+      <button type="submit" aria-label="Close movement guide" autofocus>
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </form>
+  </dialog>
   <section id="music-player" class="music-player" aria-label="Music player" data-status="paused" hidden>
     <div class="music-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <button id="player-details" class="player-copy" aria-label="Chapter One - Waking Up — open music options">
@@ -139,6 +146,7 @@
 
   <dialog id="options" aria-labelledby="options-title" class="options panel">
     <div class="panel-head"><div><p class="eyebrow">At your own pace</p><h2 id="options-title">The room</h2></div><button class="close-panel" aria-label="Close room options"><svg class="ui-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <button id="show-movement" class="option-button">Movement controls <span aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M3 12h18M8 7l-5 5 5 5m8-10 5 5-5 5"/></svg></span></button>
     <button id="reset-view" class="option-button">Return to the bed view <span><svg class="ui-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 18 18 6M7 6h11v11"/></svg></span></button>
     <button id="replay" class="option-button">Experience the opening again <span><svg class="ui-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 8a8 8 0 1 1-1 7M5 3v5h5"/></svg></span></button>
     <label class="option-row">Reduce motion <input type="checkbox" id="reduced-motion"></label>
@@ -149,6 +157,6 @@
   <dialog id="door-panel" aria-labelledby="door-title" class="small-panel panel"><div class="panel-head"><div><p class="eyebrow">Beyond this room</p><h2 id="door-title">A little more time.</h2></div><button class="close-panel" aria-label="Return to room"><svg class="ui-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p>The door has a place in the chapter. This first experience stays with the beginning, here in the bed.</p><button data-open="reader">Continue in the manuscript <svg class="ui-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 18 18 6M7 6h11v11"/></svg></button></dialog>
   <audio id="music" preload="none" playsinline src="./assets/chapter-one-master-2.wav"></audio>
   <noscript><div class="no-script"><h2>The Visitor</h2><p>Reading and music are available without the interactive room.</p><a href="./assets/chapter-one.pdf?v=e7184550784a">Read Chapter One</a><a href="./assets/chapter-one-master-2.wav">Listen to Chapter One - Waking Up</a></div></noscript>
-  <script type="module" src="./app.js?v=26"></script>
+  <script type="module" src="./app.js?v=29"></script>
 </body>
 </html>

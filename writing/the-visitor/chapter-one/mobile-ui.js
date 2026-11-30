@@ -1,8 +1,11 @@
-// Phone controls reuse the same room actions; desktop navigation is left intact.
-export const MOBILE_QUERY='(max-width:700px), (pointer:coarse) and (max-width:1100px)';
+// iPadOS can request desktop sites and identify its platform as a Mac.
+const desktopIPad=navigator.platform==='MacIntel' && navigator.maxTouchPoints>1;
+export const isMobileDevice=Boolean(navigator.userAgentData?.mobile ||
+ /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent) || desktopIPad);
 
 export function initMobileUI(){
- const media=matchMedia(MOBILE_QUERY),nav=document.getElementById('room-nav');
+ document.documentElement.classList.toggle('mobile-device',isMobileDevice);
+ const nav=document.getElementById('room-nav');
  const toggle=document.createElement('button');
  toggle.id='mobile-menu-toggle';toggle.type='button';toggle.hidden=true;
  toggle.setAttribute('aria-controls','room-nav');toggle.setAttribute('aria-expanded','false');
@@ -18,7 +21,7 @@ export function initMobileUI(){
   if(restoreFocus&&wasOpen&&!toggle.hidden)toggle.focus({preventScroll:true});
  }
  function refresh(){
-  const mobile=media.matches,active=mobile&&exploring();
+  const mobile=isMobileDevice,active=mobile&&exploring();
   if(!active)open=false;
   toggle.hidden=!active;
   document.body.dataset.mobileMenu=open?'open':'closed';
@@ -29,7 +32,7 @@ export function initMobileUI(){
   if(active&&!open&&nav.contains(document.activeElement))toggle.focus({preventScroll:true});
  }
  function toggleMenu(){
-  if(!media.matches||!exploring())return;
+  if(!isMobileDevice||!exploring())return;
   open=!open;refresh();
  }
  function outside(e){if(open&&!nav.contains(e.target)&&!toggle.contains(e.target))closeMenu();}
@@ -39,9 +42,8 @@ export function initMobileUI(){
  nav.addEventListener('click',action);
  document.addEventListener('pointerdown',outside);
  document.addEventListener('keydown',escape,true);
- media.addEventListener('change',refresh);
  const observer=new MutationObserver(refresh);
  observer.observe(document.body,{attributes:true,attributeFilter:['data-phase']});
  refresh();
- return {media,closeMenu,refresh,dispose(){observer.disconnect();media.removeEventListener('change',refresh);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);nav.removeEventListener('click',action);toggle.remove();optionsLabel.remove();nav.inert=false;nav.removeAttribute('aria-hidden');delete document.body.dataset.mobileMenu;}};
+ return {closeMenu,refresh,dispose(){observer.disconnect();document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);nav.removeEventListener('click',action);toggle.remove();optionsLabel.remove();nav.inert=false;nav.removeAttribute('aria-hidden');delete document.body.dataset.mobileMenu;}};
 }
