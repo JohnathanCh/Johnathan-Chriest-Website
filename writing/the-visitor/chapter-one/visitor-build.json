@@ -1,6 +1,6 @@
 {
   "id": "visitor-chapter-one",
-  "version": 25,
+  "version": 29,
   "visual": "blender",
   "masterDimensions": [
     16384,
@@ -25,7 +25,7 @@
   },
   "loading": "Decoded-byte progress accounts for HTTP compression; preparation stays below 100% until ready.",
   "viewingRangeDegrees": 105,
-  "desktopControls": "Edge panning; centre holds view. Reduced motion offers drag and arrows.",
+  "desktopControls": "Drag or scroll to turn. Mouse edge panning and arrow keys are also available.",
   "objectCallouts": "Enlarged clickable labels appear over objects overlapping the middle half of the viewport.",
   "soundMenu": "Pause/resume playback; Audio options section removed."
 }

@@ -1,12 +1,12 @@
 import {loadingPercent} from './loading-progress.js?v=25';
 import {icon} from './icons.js?v=22';
-import {initMobileUI,MOBILE_QUERY} from './mobile-ui.js?v=8';
-import {initTilt} from './tilt.js?v=26';
+import {initMobileUI,isMobileDevice} from './mobile-ui.js?v=29';
+import {initTilt} from './tilt.js?v=29';
 if(!window.visitorStartupTimedOut){
 // The story shell stays independent of WebGL so text and audio survive renderer failures.
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
-const restoredURL=new URL(location.href);restoredURL.searchParams.set('visual','blender');restoredURL.searchParams.set('v','26');history.replaceState(null,'',restoredURL);
+const restoredURL=new URL(location.href);restoredURL.searchParams.set('visual','blender');restoredURL.searchParams.set('v','29');history.replaceState(null,'',restoredURL);
 const state={phase:'arrival',muted:true,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,quality:'auto',mode:'rendered',fallback:false,ready:false,clarity:1};
 const music=$('music');music.volume=1;music.muted=true;
 const openingFilm=$('opening-film');openingFilm.muted=true;
@@ -18,10 +18,53 @@ let audioPlaying=false,audioWaiting=false,audioFailed=false,hasPlayed=false;
 let filmReady=false,filmMode='idle',filmWatchdog;
 const mobileUI=initMobileUI();
 let tilt,viewControl='arrows',motionUsed=false;
+const movementGuide=$('movement-guide');
+let guideTimer;
+function updateMovementCopy(){
+ let copy;
+ if(isMobileDevice){
+  copy=viewControl==='motion'&&!state.reduced
+   ? 'Turn or tilt your phone to look around. You can also swipe across the room.'
+   : 'Swipe across the room or tap the left and right arrows. Tap Center to face forward again.';
+ }else{
+  copy='Drag left or right, scroll, or use the left and right arrow keys.';
+  if(!state.reduced)copy+=' You can also move the pointer toward either edge.';
+ }
+ $('movement-copy').textContent=copy;
+}
+function showMovementGuide({autoClose=false}={}){
+ if(!room||state.fallback||movementGuide.open)return;
+ updateMovementCopy();
+ room.holdView();
+ $('canvas-host').querySelector('canvas').focus({preventScroll:true});
+ movementGuide.show();
+ if(autoClose)guideTimer=setTimeout(()=>movementGuide.close(),8000);
+}
+movementGuide.addEventListener('close',()=>{clearTimeout(guideTimer);tilt?.refresh();});
+// Scroll gestures can begin over the instructions or a notebook/guitar label.
+for(const surface of [movementGuide,$('markers')]){
+ surface.addEventListener('wheel',event=>room?.wheelLook(event),{passive:false});
+}
+movementGuide.addEventListener('pointerdown',event=>{
+ if(event.button===0 && !event.target.closest('button')){
+  event.preventDefault();
+  room?.startGuidePan(event);
+ }
+});
+movementGuide.addEventListener('keydown',event=>room?.keyLook(event));
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape' && movementGuide.open && !event.defaultPrevented){
+  event.preventDefault();
+  movementGuide.close();
+ }
+});
+
 function syncViewChoice(){
- const mobile=mobileUI.media.matches,pending=Boolean(tilt?.snapshot().pending);
+ const mobile=isMobileDevice,pending=Boolean(tilt?.snapshot().pending);
  const navigating=state.phase==='exploring'&&!state.fallback;
  const restore=state.reduced||(mobile&&motionUsed&&viewControl==='arrows');
+ if(movementGuide.open)updateMovementCopy();
+ $('show-movement').hidden=state.fallback;
  $('mobile-view-choice').hidden=!mobile;
  $('mobile-look').hidden=!navigating||(mobile&&viewControl!=='arrows'&&!state.reduced);
  $('view-left').hidden=$('view-right').hidden=!mobile&&!state.reduced;
@@ -36,29 +79,27 @@ function syncViewChoice(){
  $('arrival-arrows').setAttribute('aria-pressed',String(viewControl==='arrows'));
  $('arrival-motion-setup').hidden=isSecureContext;refreshPlayerDisplay();
 }
-function compactMobile(){return mobileUI.media.matches&&viewControl==='arrows';}
+function compactMobile(){return isMobileDevice&&viewControl==='arrows';}
 function refreshPlayerDisplay(){$('music-player').hidden=state.phase!=='exploring'||(!playerActivated&&!compactMobile());$('player-toggle').setAttribute('aria-label',`${music.paused||music.ended?'Play':'Pause'} ${$('track-title').textContent}${compactMobile()?' and open music details':''}`);}
 function chooseView(mode){if(mode==='motion')motionUsed=true;viewControl=mode;document.body.dataset.viewControl=mode;syncViewChoice();}
-mobileUI.media.addEventListener('change',syncViewChoice);
 $('arrival-motion').onclick=async()=>{const request=tilt.enable();syncViewChoice();await request;syncViewChoice();};
 $('arrival-arrows').onclick=()=>tilt.disable('Motion off. Swipe to look around, or use the arrows. Tap Center to return.');
 $('view-restore-motion').onclick=async()=>{
  if(state.reduced)reduced(false);
  // Phone permission remains inside this explicit tap; desktop resumes cursor movement.
- if(mobileUI.media.matches){const request=tilt.enable();syncViewChoice();await request;syncViewChoice();}
- else {$('view-center').focus({preventScroll:true});clarityChanged(state.clarity);}
+ if(isMobileDevice){const request=tilt.enable();syncViewChoice();await request;syncViewChoice();}
+ else $('view-center').focus({preventScroll:true});
 };
 $('view-left').onclick=()=>tilt.nudge(12,0);$('view-right').onclick=()=>tilt.nudge(-12,0);$('view-center').onclick=()=>tilt.recenter();
-tilt=initTilt({getRoom:()=>room,isExploring:()=>state.phase==='exploring',isReduced:()=>state.reduced,onNavigate:()=>mobileUI.closeMenu(),onModeChange:chooseView,onStatus:message=>{$('arrival-motion-status').textContent=message;if(state.phase==='exploring')clarityChanged(state.clarity);}});
+tilt=initTilt({getRoom:()=>room,isExploring:()=>state.phase==='exploring',isReduced:()=>state.reduced,onNavigate:()=>mobileUI.closeMenu(),onModeChange:chooseView,onStatus:message=>{$('arrival-motion-status').textContent=message;}});
 const stats={started:performance.now(),essentialBytes:0,essentialMs:null,errors:[]};
 window.visitorDebug={state,stats,get room(){return room;},get tilt(){return tilt;},get openingFilm(){return {ready:filmReady,mode:filmMode,time:openingFilm.currentTime,duration:openingFilm.duration,paused:openingFilm.paused};},snapshot:()=>room?.snapshot()};
 addEventListener('visitor-startup-timeout',()=>{loadController?.abort();stopOpeningFilm();room?.dispose();room=undefined;state.ready=false;});
 
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,5500);}
-function reduced(value){state.reduced=value;$('reduced-motion').checked=value;document.body.classList.toggle('reduce-motion',value);room?.setReducedMotion(value);if(value){room?.clearView();tilt?.disable('Automatic motion is off. Drag to look around, or use the arrows.');}tilt?.refresh();syncViewChoice();if(state.phase==='exploring')clarityChanged(state.clarity);}
-function clarityChanged(progress){state.clarity=progress;if(state.phase!=='exploring')return;$('clear-view').hidden=progress>=1||state.fallback;$('orientation-hint').hidden=state.fallback;$('orientation-hint').style.opacity='1';const mobile=matchMedia(MOBILE_QUERY).matches;$('orientation-hint').textContent=progress<1?'Let your eyes adjust…':mobile?(tilt?.snapshot().enabled?'Turn or tilt your phone to look around':viewControl==='arrows'?'Swipe or use the arrows to look around · Tap Center to return':'Enable motion in the menu, or drag to look around'):state.reduced?'Drag to look around, or use the arrows · Center returns to the bed view':'Move toward either edge to look around · Move back to the middle to hold your view';if(progress>=1){clearTimeout(clarityChanged.timer);clarityChanged.timer=setTimeout(()=>$('orientation-hint').style.opacity='0',6500);}}
+function reduced(value){state.reduced=value;$('reduced-motion').checked=value;document.body.classList.toggle('reduce-motion',value);room?.setReducedMotion(value);if(value){room?.clearView();tilt?.disable('Automatic motion is off. Drag to look around, or use the arrows.');}tilt?.refresh();syncViewChoice();}
 reduced(state.reduced);chooseView('arrows');
-function enterFallback(message){state.fallback=true;syncViewChoice();$('fallback-note').hidden=state.phase!=='exploring';$('canvas-host').hidden=true;$('poster').hidden=false;$('markers').hidden=true;$('quality').disabled=true;if(message)stats.errors.push(message);}
+function enterFallback(message){state.fallback=true;if(movementGuide.open)movementGuide.close();syncViewChoice();$('fallback-note').hidden=state.phase!=='exploring';$('canvas-host').hidden=true;$('poster').hidden=false;$('markers').hidden=true;$('quality').disabled=true;if(message)stats.errors.push(message);}
 function renderChapter(data){const article=$('chapter-text');article.replaceChildren();for(const block of data.blocks||data.paragraphs.map(text=>({type:'paragraph',text}))){if(block.type==='break'){const divider=document.createElement('div');divider.className='scene-break';divider.setAttribute('aria-hidden','true');divider.innerHTML=icon('ornament');article.append(divider);}else{const paragraph=document.createElement('p');paragraph.textContent=block.text;if(block.indented)paragraph.className='chapter-indented';article.append(paragraph);}}}
 async function loadChapter(){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{const response=await fetch('./assets/chapter.json',{signal:controller.signal,cache:'no-cache'});if(!response.ok)throw new Error('Chapter file not found');renderChapter(await response.json());}catch(e){stats.errors.push(e.message);$('chapter-text').replaceChildren();const p=document.createElement('p');p.textContent='The chapter text could not load. The original PDF is available above.';const retry=document.createElement('button');retry.textContent='Retry chapter';retry.onclick=loadChapter;$('chapter-text').append(p,retry);}finally{clearTimeout(timer);}}
 function withinRoomDeadline(work,deadline,signal,stage){
@@ -97,12 +138,12 @@ async function prepare(){
  try{
   if(controller.signal.aborted)return;
   if(params.has('fallback'))throw new Error('Simple view requested');
-  stage='viewer';const module=await bounded(import('./room.js?v=25'));
+  stage='viewer';const module=await bounded(import('./room.js?v=29'));
   if(controller.signal.aborted)return;
   stage='viewport';await bounded(waitForPreviewSize(controller.signal));
   if(controller.signal.aborted)return;
   room?.dispose();room=undefined;stage='room';
-  const roomCreation=module.createRoom({host:$('canvas-host'),markers:$('markers'),quality:state.quality,signal:controller.signal,onStage:value=>{stage=value;if(acceptingProgress&&!controller.signal.aborted&&['room image','notebook','guitar'].includes(value))$('load-detail').textContent='Preparing the room…';},onProgress:(loaded,total)=>{if(!acceptingProgress||controller.signal.aborted)return;stats.essentialBytes=loaded;const percent=loadingPercent(loaded,total);if(percent===null)$('load-progress').removeAttribute('value');else $('load-progress').value=percent;$('load-detail').textContent=percent===null?'Loading room files…':`Loading room files · ${percent}%`;},onSelect:selectObject,onClarityChange:clarityChanged,onFailure:message=>{if(controller.signal.aborted)return;window.visitorPreviewReport?.('room-failed',{stage:'graphics',message});enterFallback(message);toast('The still room is available. You can continue reading and listening.');}});
+  const roomCreation=module.createRoom({host:$('canvas-host'),markers:$('markers'),quality:state.quality,signal:controller.signal,onStage:value=>{stage=value;if(acceptingProgress&&!controller.signal.aborted&&['room image','notebook','guitar'].includes(value))$('load-detail').textContent='Preparing the room…';},onProgress:(loaded,total)=>{if(!acceptingProgress||controller.signal.aborted)return;stats.essentialBytes=loaded;const percent=loadingPercent(loaded,total);if(percent===null)$('load-progress').removeAttribute('value');else $('load-progress').value=percent;$('load-detail').textContent=percent===null?'Loading room files…':`Loading room files · ${percent}%`;},onSelect:selectObject,onClarityChange:progress=>{state.clarity=progress;},onFailure:message=>{if(controller.signal.aborted)return;window.visitorPreviewReport?.('room-failed',{stage:'graphics',message});enterFallback(message);toast('The still room is available. You can continue reading and listening.');}});
   // An image decoder or model parser may finish after its deadline; retire that
   // late renderer rather than letting it replace the already available fallback.
   roomCreation.then(candidate=>{if(controller.signal.aborted)retireCandidate(candidate);},()=>{});
@@ -173,15 +214,36 @@ $('sound-toggle').onclick=()=>music.paused?playMusic():music.pause();
 syncPlay();
 
 function setEyelidOpening(value){const open=Math.max(0,Math.min(1,value));$('eyelids').style.setProperty('--open',open);for(const [i,lid] of [...$('eyelids').children].entries())lid.style.transform=`translate3d(0,${(i===0?-1:1)*open*100}%,0)`;}
-function finishOpening({clear=false}={}){cancelAnimationFrame(openingFrame);stopOpeningFilm();state.phase='exploring';document.body.dataset.phase='exploring';setEyelidOpening(1);$('eyelids').style.opacity=0;$('canvas-host').style.filter='none';$('skip-intro').hidden=true;$('room-header').hidden=false;$('room-nav').hidden=false;refreshPlayerDisplay();$('fallback-note').hidden=!state.fallback;mobileUI.refresh();tilt.refresh();syncViewChoice();room?.setInteractive(true);room?.setExposure(1);if(clear||state.fallback)room?.clearView();else room?.recoverFocus(3200);clarityChanged(clear||state.fallback?1:state.clarity);$('title-home').focus({preventScroll:true});}
+function finishOpening({clear=false}={}){
+ cancelAnimationFrame(openingFrame);
+ stopOpeningFilm();
+ state.phase='exploring';
+ document.body.dataset.phase=state.phase;
+ setEyelidOpening(1);
+ $('eyelids').style.opacity=0;
+ $('canvas-host').style.filter='none';
+ $('skip-intro').hidden=true;
+ $('room-header').hidden=false;
+ $('room-nav').hidden=false;
+ $('fallback-note').hidden=!state.fallback;
+ mobileUI.refresh();
+ tilt.refresh();
+ syncViewChoice();
+ room?.setInteractive(true);
+ room?.setExposure(1);
+ if(clear||state.fallback)room?.clearView();
+ else room?.recoverFocus();
+ if(state.fallback)$('title-home').focus({preventScroll:true});
+ else showMovementGuide({autoClose:true});
+}
 function beginOpening(replay=false){
  if(!state.ready)return;
  cancelAnimationFrame(openingFrame);stopOpeningFilm();
  state.phase='awakening';mobileUI.closeMenu();tilt.refresh();syncViewChoice();
  for(const d of document.querySelectorAll('dialog[open]'))d.close();
  $('startup-black').hidden=true;$('arrival').hidden=true;
- for(const id of ['room-header','room-nav','music-player','fallback-note','orientation-hint','clear-view'])$(id).hidden=true;
- clearTimeout(clarityChanged.timer);room?.reset(true);room?.setInteractive(false);room?.resetClarity();
+ for(const id of ['room-header','room-nav','music-player','fallback-note'])$(id).hidden=true;
+ room?.reset(true);room?.setInteractive(false);room?.resetClarity();
  if(state.reduced||state.fallback){finishOpening({clear:true});return;}
  document.body.dataset.phase=state.phase;$('skip-intro').hidden=false;$('eyelids').style.opacity=1;setEyelidOpening(0);openingStarted=performance.now();
  const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
@@ -192,16 +254,17 @@ function beginOpening(replay=false){
   if(t>=6.2){finishOpening();return;}openingFrame=requestAnimationFrame(frame);
  }openingFrame=requestAnimationFrame(frame);
 }
-$('awaken').onclick=()=>beginOpening();$('skip-intro').onclick=()=>finishOpening({clear:true});$('clear-view').onclick=()=>{room?.clearView();room?.revealObjects(3000);};$('retry').onclick=prepare;$('use-fallback').onclick=()=>{enterFallback();$('load-error').hidden=true;$('load-detail').textContent='Simple view ready';};$('retry-3d').onclick=async()=>{await prepare();if(state.phase==='exploring'){room?.setInteractive(true);clarityChanged(1);}};
+$('awaken').onclick=()=>beginOpening();$('skip-intro').onclick=()=>finishOpening({clear:true});$('retry').onclick=prepare;$('use-fallback').onclick=()=>{enterFallback();$('load-error').hidden=true;$('load-detail').textContent='Simple view ready';};$('retry-3d').onclick=async()=>{await prepare();if(state.phase==='exploring'){room?.setInteractive(true);syncViewChoice();if(room)showMovementGuide({autoClose:true});}};
 $('reload-preview').onclick=()=>location.reload();
 function openPanel(id){const panel=$(id);if(!panel)return;const active=document.activeElement;if(!active?.closest('dialog'))returnFocus=active;mobileUI.closeMenu();for(const d of document.querySelectorAll('dialog[open]'))if(d!==panel)d.close();room?.setInteractive(false);panel.showModal();tilt.refresh();}
-function closePanel(dialog){dialog.close();room?.setInteractive(state.phase==='exploring');tilt.refresh();if(returnFocus?.isConnected&&returnFocus.getClientRects().length&&!returnFocus.closest('[inert]'))returnFocus.focus({preventScroll:true});else (mobileUI.media.matches?$('mobile-menu-toggle'):$('menu-open')).focus({preventScroll:true});}
+function closePanel(dialog){dialog.close();room?.setInteractive(state.phase==='exploring');tilt.refresh();if(returnFocus?.isConnected&&returnFocus.getClientRects().length&&!returnFocus.closest('[inert]'))returnFocus.focus({preventScroll:true});else (isMobileDevice?$('mobile-menu-toggle'):$('menu-open')).focus({preventScroll:true});}
 for(const b of document.querySelectorAll('[data-open]'))b.onclick=()=>openPanel(b.dataset.open);
-for(const d of document.querySelectorAll('dialog')){d.querySelectorAll('.close-panel').forEach(b=>b.onclick=()=>closePanel(d));d.addEventListener('cancel',()=>{room?.setInteractive(true);});d.addEventListener('click',e=>{if(e.target!==d)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePanel(d);});}
+for(const d of document.querySelectorAll('dialog.panel')){d.querySelectorAll('.close-panel').forEach(b=>b.onclick=()=>closePanel(d));d.addEventListener('cancel',()=>{room?.setInteractive(true);});d.addEventListener('click',e=>{if(e.target!==d)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePanel(d);});}
 function selectObject(id){if(state.phase!=='exploring')return;if(id==='notebook')openPanel('reader');if(id==='guitar'){toggleMusic();showPlayer();}if(id==='door')openPanel('door-panel');}
 $('menu-open').onclick=()=>openPanel('options');
-$('reset-view').onclick=()=>{closePanel($('options'));if(mobileUI.media.matches)tilt.recenter();else room?.reset(state.reduced);};
-$('title-home').onclick=e=>{e.preventDefault();if(mobileUI.media.matches)tilt.recenter();else room?.reset(state.reduced);};
+$('show-movement').onclick=()=>{closePanel($('options'));showMovementGuide();};
+$('reset-view').onclick=()=>{closePanel($('options'));if(isMobileDevice)tilt.recenter();else room?.reset(state.reduced);};
+$('title-home').onclick=e=>{e.preventDefault();if(isMobileDevice)tilt.recenter();else room?.reset(state.reduced);};
 $('replay').onclick=()=>{closePanel($('options'));beginOpening(true);};
 $('show-objects').onclick=()=>{closePanel($('options'));room?.revealObjects(6500);toast('Look for the small rings in the room. Read and Listen are always in the menu.');};
 $('reduced-motion').onchange=e=>{reduced(e.target.checked);if(state.reduced&&state.phase==='awakening')finishOpening({clear:true});};
